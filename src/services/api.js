@@ -108,6 +108,7 @@ export const getHistory = () => API.get('/transfer/history');
 export const createPaymentIntent = (data) => API.post('/payment/create-intent', data);
 export const confirmPayment = (data) => API.post('/payment/confirm', data);
 export const getSavedPaymentMethods = () => API.get('/payment/methods');
+export const deletePaymentMethod = (id) => API.delete(`/payment/methods/${id}`);
 
 // ─── PREFERENCES ──────────────────────────────────────────────
 export const getPreferences = () => API.get('/user/preferences');

@@ -65,7 +65,10 @@ function AddRecipientModal({ onClose, onSuccess, editRecipient = null }) {
       }
       onSuccess(response.data.recipient, !!editRecipient);
     } catch (err) {
-      setError('Something went wrong. Please try again!');
+      // Show the backend's actual validation message (e.g. "Invalid IFSC
+      // format") instead of a generic one — the backend already returns a
+      // specific `message` field for every 400, we just weren't reading it.
+      setError(err.response?.data?.message || 'Something went wrong. Please try again!');
       setLoading(false);
     }
   };

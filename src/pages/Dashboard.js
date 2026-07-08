@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getBalance, getLimits, logoutUser, clearAccessToken } from '../services/api';
+import { getBalance, getLimits, logoutUser, clearAccessToken, getRates } from '../services/api';
 import { getReferralStats, generateReferralCode } from '../services/api';
 // ── WALLET BALANCE — disabled (switched to direct-charge model like iOS). Uncomment to restore. ──
 // import AddMoneyModal from '../components/AddMoneyModal';
 import AddRecipientModal from '../components/AddRecipientModal';
 import ChatWidget from '../components/ChatWidget';
-import DashboardDesktop from './DashboardDesktop';
+// ── PRIOR STYLES — kept intact, not deleted. Uncomment either to restore. ──
+// import DashboardDesktop from './DashboardDesktop';
+// import DashboardDesktop from './DashboardDesktopIvory';
+import DashboardDesktop from './DashboardDesktopGraphite';
 import DashboardMobile from './DashboardMobile';
 import { startRateMonitoring } from '../services/notificationService';
 
@@ -40,15 +43,20 @@ function Dashboard() {
   // Rate-change push notifications (like iOS) — checks every 30 min + on tab focus
   useEffect(() => { startRateMonitoring(); }, []);
 
+  // Same source as Login.js — goes through our own backend's /api/utils/rates
+  // instead of calling a third-party FX API directly from the browser. Two
+  // independent direct calls (even to the same provider) can drift apart;
+  // routing both pages through one backend endpoint keeps them identical.
   const fetchRates = async () => {
     try {
-      const r = await fetch('https://open.er-api.com/v6/latest/USD', { signal: AbortSignal.timeout(5000) });
-      if (!r.ok) throw new Error();
-      const d = await r.json(); const { GBP, EUR, INR, AUD, CAD, SGD, AED } = d.rates;
-      setRates({ GBP, EUR, INR, AUD, CAD, SGD, AED }); setLastUpdated(new Date().toLocaleTimeString()); setLoading(false); return;
-    } catch {}
-    setRates({ GBP:0.79, EUR:0.92, INR:83.12, AUD:1.53, CAD:1.36, SGD:1.34, AED:3.67 });
-    setLastUpdated('Cached'); setLoading(false);
+      const response = await getRates();
+      setRates(response.data.rates);
+      setLastUpdated(response.data.cached ? 'Cached' : new Date().toLocaleTimeString());
+    } catch {
+      setRates({ GBP:0.79, EUR:0.92, INR:83.12, AUD:1.53, CAD:1.36, SGD:1.34, AED:3.67 });
+      setLastUpdated('Cached');
+    }
+    setLoading(false);
   };
 
   useEffect(() => { fetchRates(); const i = setInterval(fetchRates, 30000); return () => clearInterval(i); }, []);

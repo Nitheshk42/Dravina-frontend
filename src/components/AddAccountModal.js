@@ -1,6 +1,36 @@
 import { useState } from 'react';
 import { addAccount } from '../services/api';
 
+// ─── ABA ROUTING NUMBER CHECKSUM (REG-E) ───────────────────────
+// Being 9 digits isn't enough — "123456789" would pass a length-only check.
+// Mirrors the same checksum the backend enforces (AccountService.java),
+// so a bad routing number is caught immediately instead of round-tripping
+// to the server (or worse, to Stripe) first.
+function isValidAbaRoutingNumber(value) {
+  const digits = (value || '').replace(/\D/g, '');
+  if (digits.length !== 9) return false;
+  const d = digits.split('').map(Number);
+  const sum = 3 * (d[0] + d[3] + d[6]) + 7 * (d[1] + d[4] + d[7]) + 1 * (d[2] + d[5] + d[8]);
+  return sum % 10 === 0;
+}
+
+// ─── PER-FIELD FORMAT VALIDATION ────────────────────────────────
+// Quick client-side checks matching AccountService.validateAccountByCountry
+// on the backend, keyed by field so we can show an inline error right under
+// the offending input instead of a single generic banner.
+const fieldValidators = {
+  routing_no: (v) => (isValidAbaRoutingNumber(v) ? null : "That routing number doesn't look valid — please double-check it with your bank."),
+  account_no: (v) => (/^\d{5,18}$/.test((v || '').replace(/\s/g, '')) ? null : 'Account number should be 5-18 digits.'),
+  ifsc_code: (v) => (/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(v || '') ? null : 'Invalid IFSC format (e.g. HDFC0001234).'),
+  sort_code: (v) => (/^\d{2}-?\d{2}-?\d{2}$/.test(v || '') ? null : 'Sort code must be 6 digits (e.g. 20-00-00).'),
+  iban: (v) => (/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/i.test((v || '').replace(/\s/g, '')) ? null : 'Invalid IBAN format.'),
+  bic_swift: (v) => (!v || /^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/i.test(v) ? null : 'Invalid BIC/SWIFT code (8 or 11 characters).'),
+  bsb_code: (v) => (/^\d{3}-?\d{3}$/.test(v || '') ? null : 'BSB must be 6 digits (e.g. 062-000).'),
+  transit_no: (v) => (/^\d{5}$/.test(v || '') ? null : 'Transit number must be exactly 5 digits.'),
+  institution_no: (v) => (/^\d{3}$/.test(v || '') ? null : 'Institution number must be exactly 3 digits.'),
+  bank_code: (v) => (/^\d{4}$/.test(v || '') ? null : 'Bank code must be exactly 4 digits.'),
+};
+
 // ─── COUNTRY FIELDS CONFIG ────────────────────────────────────
 const countryConfigs = {
   US: {
@@ -91,6 +121,14 @@ function AddAccountModal({ onClose, onSuccess }) {
       for (const field of config.fields) {
         if (!formData[field.key]) {
           setError(`Please fill in ${field.label}!`); return;
+        }
+        // Real format validation (routing number checksum, IFSC pattern,
+        // IBAN pattern, etc.) — not just "is it filled in". This is what
+        // used to let "123456789" through as a routing number.
+        const validate = fieldValidators[field.key];
+        if (validate) {
+          const fieldError = validate(formData[field.key]);
+          if (fieldError) { setError(fieldError); return; }
         }
       }
     }
